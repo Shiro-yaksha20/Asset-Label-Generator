@@ -31,7 +31,7 @@ Rows missing `Asset ID` or `Serial Number` are skipped with warnings.
 
 No build step is required.
 
-Clone the repository and open `index.html` in a browser.
+Clone the repository and open `index.html` in a browser. The libraries are in `vendor/`, so it also works offline.
 
 ## Hosting on GitHub Pages
 

@@ -41,6 +41,7 @@
       height: safeSize * 8,
       correctLevel: QRCode.CorrectLevel.M,
     });
+    container.querySelector("img")?.setAttribute("alt", `QR code for ${url}`);
 
     return container;
   }
