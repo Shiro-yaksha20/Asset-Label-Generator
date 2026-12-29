@@ -221,11 +221,11 @@
 
   async function renderLabel(row, options) {
     const safeRow = row || {
-      assetId: "PE-LAP-000001",
-      serialNumber: "CND3500P9R",
+      assetId: "LAP-000001",
+      serialNumber: "SAMPLE-0001",
       deviceType: "Laptop",
       department: "IT",
-      location: "ADMIN OFFICE",
+      location: "HEAD OFFICE",
     };
 
     const dimensions = getLabelDimensions(

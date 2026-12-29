@@ -83,11 +83,11 @@ The input file must have these columns, in this order:
 
 | Column | Header (exact) | Required | Example |
 |---|---|---|---|
-| 1 | `Asset ID` | Yes | PE-LAP-000001 |
-| 2 | `Serial Number` | Yes | CND3500P9R |
+| 1 | `Asset ID` | Yes | LAP-000001 |
+| 2 | `Serial Number` | Yes | SAMPLE-0001 |
 | 3 | `Device Type` | No | Laptop |
 | 4 | `Department` | No | IT |
-| 5 | `Location` | No | ADMIN OFFICE |
+| 5 | `Location` | No | HEAD OFFICE |
 
 Extra columns are ignored. Missing optional columns are handled gracefully (just don't show them on the label).
 
@@ -321,13 +321,13 @@ Load these BEFORE your own `js/` files.
 
 ```csv
 Asset ID,Serial Number,Device Type,Department,Location
-PE-LAP-000001,CND3500P9R,Laptop,IT,ADMIN OFFICE
-PE-LAP-000002,CND3500P9S,Laptop,HR,ADMIN OFFICE
-PE-DSK-000001,MXL1234567,Desktop,FINANCE,YARD
-PE-DSK-000002,MXL1234568,Desktop,FINANCE,YARD
-PE-PRT-000001,EPSON123456,Printer,ADMIN,ADMIN OFFICE
-PE-PRT-000002,HP987654321,Printer,IT,YARD
-PE-TAB-000001,SAM456789,Tablet,BUSINESS DEVELOPMENT,ADMIN OFFICE
+LAP-000001,SAMPLE-0001,Laptop,IT,HEAD OFFICE
+LAP-000002,SAMPLE-0002,Laptop,HR,HEAD OFFICE
+DSK-000001,SAMPLE-0003,Desktop,FINANCE,BRANCH OFFICE
+DSK-000002,SAMPLE-0004,Desktop,FINANCE,BRANCH OFFICE
+PRT-000001,SAMPLE-0005,Printer,ADMIN,HEAD OFFICE
+PRT-000002,SAMPLE-0006,Printer,IT,BRANCH OFFICE
+TAB-000001,SAMPLE-0007,Tablet,SALES,HEAD OFFICE
 ```
 
 ---
