@@ -120,9 +120,7 @@
       defval: ""
     });
 
-    const result = parseRows(matrix);
-    console.info("[LabelGen:data] Parsed rows", result.rows);
-    return result;
+    return parseRows(matrix);
   }
 
   LabelGen.Data = {

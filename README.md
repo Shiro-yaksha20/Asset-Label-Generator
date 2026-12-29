@@ -1,18 +1,17 @@
 # Asset Label Generator
 
-A free, open-source static web app for generating printable asset labels with QR codes from CSV/Excel files. It runs entirely in the browser (no backend), provides a live label preview, tiles labels onto A4/A3 sheets, and exports to PDF or PNG.
+Turn a spreadsheet of assets into printable QR labels. It all runs in your browser, so the spreadsheet never leaves your computer.
 
-## Live Demo
+**[Open the app](https://shiro-yaksha20.github.io/Asset-Label-Generator/)**
 
-- GitHub Pages: https://shiro-yaksha20.github.io/Asset-Label-Generator/
+![The app showing a sample label with its settings](assets/screenshot.png)
 
+## How to use it
 
-## How to Use
-
-1. Upload an asset data file (`.csv`, `.xlsx`, or `.xls`).
-2. Optionally upload a PNG logo, then set QR link / company / footer text.
-3. Choose label size, sheet size, and toggle sections (company name, details row, footer).
-4. Preview labels and export as PDF or PNG.
+1. Choose a `.csv`, `.xlsx` or `.xls` file. Sample labels show until you do.
+2. Set the QR code link. `{id}` in the link becomes each asset's own ID, so `https://example.com/assets/{id}` gives every label its own page.
+3. Add a logo, company name and footer if you want them.
+4. Pick a label size and A4 or A3 paper, then export a PDF or PNG.
 
 ## Input Format
 
@@ -32,9 +31,7 @@ Rows missing `Asset ID` or `Serial Number` are skipped with warnings.
 
 No build step is required.
 
-1. Clone the repository.
-2. Open `index.html` in a browser.
-3. Start using the app.
+Clone the repository and open `index.html` in a browser.
 
 ## Hosting on GitHub Pages
 

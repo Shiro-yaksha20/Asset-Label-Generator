@@ -15,8 +15,6 @@
     A3: { widthMm: 297, heightMm: 420 },
   };
 
-  const PLACEHOLDER_LOGO_PATH = "assets/placeholder-logo.png";
-
   function getLabelDimensions(labelSize, customWidthMm, customHeightMm) {
     if (labelSize === "custom") {
       const widthMm = Number(customWidthMm) || 50;
@@ -77,6 +75,16 @@
       );
     }
 
+    const serial = label.querySelector(".label-serial");
+    if (serial) {
+      fitTextToWidth(
+        serial,
+        serial.clientWidth,
+        toPxByHeight(heightMm, 9),
+        toPxByHeight(heightMm, 4),
+      );
+    }
+
     const details = label.querySelector(".label-details");
     if (details) {
       fitTextToWidth(
@@ -117,11 +125,20 @@
   function createHeader(row, options, heightMm) {
     const header = document.createElement("div");
     header.className = "label-header";
-    header.style.height = `${toPxByHeight(heightMm, 22)}px`;
+    header.style.height = `${toPxByHeight(heightMm, options.logoDataUrl ? 22 : 12)}px`;
+
+    if (!options.logoDataUrl) {
+      const company = document.createElement("div");
+      company.className = "label-company";
+      company.textContent = options.companyName || "";
+      company.style.flexGrow = "1";
+      header.appendChild(company);
+      return header;
+    }
 
     const logo = document.createElement("img");
     logo.className = "label-logo";
-    logo.src = options.logoDataUrl || PLACEHOLDER_LOGO_PATH;
+    logo.src = options.logoDataUrl;
     logo.alt = "Company logo";
 
     const logoMaxHeightPx = toPxByHeight(heightMm, 18);
@@ -179,7 +196,10 @@
     qrWrap.style.height = `${qrSizePx}px`;
 
     const qrCanvas = await LabelGen.QR.generateQrCanvas(
-      options.qrLink || "",
+      (options.qrLink || "").replaceAll(
+        "{id}",
+        encodeURIComponent(row.assetId || ""),
+      ),
       qrSizePx,
     );
     qrWrap.appendChild(qrCanvas);
@@ -248,7 +268,9 @@
     const details = createDetailsRow(safeRow, options, dimensions.heightMm);
     const footer = createFooter(options, dimensions.heightMm);
 
-    label.appendChild(header);
+    if (options.logoDataUrl || (options.showCompanyName && options.companyName)) {
+      label.appendChild(header);
+    }
     label.appendChild(main);
 
     if (details) {
@@ -273,6 +295,5 @@
     fitTextToWidth,
     applyAutoShrink,
     renderLabel,
-    PLACEHOLDER_LOGO_PATH,
   };
 })(window);

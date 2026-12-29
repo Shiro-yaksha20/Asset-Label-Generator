@@ -34,11 +34,12 @@
     container.style.width = `${safeSize}px`;
     container.style.height = `${safeSize}px`;
 
-    container.innerHTML = "";
+    // Drawn larger than shown, so the code stays sharp when printed.
     new QRCode(container, {
       text: url,
-      width: safeSize,
-      height: safeSize,
+      width: safeSize * 8,
+      height: safeSize * 8,
+      correctLevel: QRCode.CorrectLevel.M,
     });
 
     return container;

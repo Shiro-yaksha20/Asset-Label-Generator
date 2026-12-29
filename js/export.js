@@ -5,9 +5,9 @@
     return new Date().toISOString().slice(0, 10);
   }
 
-  async function elementToCanvas(element) {
+  async function elementToCanvas(element, scale) {
     return html2canvas(element, {
-      scale: 2,
+      scale,
       backgroundColor: "#ffffff",
       useCORS: true,
     });
@@ -83,7 +83,8 @@
         renderSurface.appendChild(label);
         LabelGen.Label.applyAutoShrink(label, labelDimensions);
 
-        const canvas = await elementToCanvas(label);
+        // About 600 dpi for labels, about 300 dpi for full pages.
+        const canvas = await elementToCanvas(label, layout.fullPage ? 3 : 6);
         const imageData = canvas.toDataURL("image/png");
         const indexInPage = index % layout.perPage;
         const position = LabelGen.Sheet.getLabelPosition(
@@ -99,6 +100,8 @@
           position.yMm,
           labelDimensions.widthMm,
           labelDimensions.heightMm,
+          undefined,
+          "FAST",
         );
 
         label.remove();
@@ -127,7 +130,7 @@
 
     try {
       if (pages.length === 1) {
-        const singleCanvas = await elementToCanvas(pages[0]);
+        const singleCanvas = await elementToCanvas(pages[0], 3);
         const singleBlob = await canvasToBlob(singleCanvas);
         downloadBlob(singleBlob, "asset-labels-sheet-1.png");
         setWarning("");
@@ -136,7 +139,7 @@
 
       const zip = new JSZip();
       for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
-        const canvas = await elementToCanvas(pages[pageIndex]);
+        const canvas = await elementToCanvas(pages[pageIndex], 3);
         const blob = await canvasToBlob(canvas);
         zip.file(`asset-labels-sheet-${pageIndex + 1}.png`, blob);
       }

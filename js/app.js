@@ -1,16 +1,21 @@
 (function initAppModule(global) {
   const LabelGen = global.LabelGen || (global.LabelGen = {});
 
-  const SAMPLE_ROW = {
-    assetId: "LAP-000001",
-    serialNumber: "SAMPLE-0001",
-    deviceType: "Laptop",
-    department: "IT",
-    location: "HEAD OFFICE",
-  };
+  // Shown until a file is chosen, so the page never opens empty.
+  const SAMPLE_ROWS = [
+    ["LAP-000001", "SAMPLE-0001", "Laptop", "IT", "HEAD OFFICE"],
+    ["DSK-000001", "SAMPLE-0003", "Desktop", "FINANCE", "BRANCH OFFICE"],
+    ["PRT-000001", "SAMPLE-0005", "Printer", "ADMIN", "HEAD OFFICE"],
+  ].map(([assetId, serialNumber, deviceType, department, location]) => ({
+    assetId,
+    serialNumber,
+    deviceType,
+    department,
+    location,
+  }));
 
   const state = {
-    rows: [],
+    rows: SAMPLE_ROWS,
     currentIndex: 0,
     warnings: [],
     runtimeWarning: "",
@@ -31,6 +36,7 @@
     showCompanyName: document.getElementById("showCompanyName"),
     showDetails: document.getElementById("showDetails"),
     showFooter: document.getElementById("showFooter"),
+    sourceNote: document.getElementById("sourceNote"),
     warningBox: document.getElementById("warningBox"),
     prevLabel: document.getElementById("prevLabel"),
     nextLabel: document.getElementById("nextLabel"),
@@ -48,7 +54,7 @@
 
   function getCurrentRow() {
     if (state.rows.length === 0) {
-      return SAMPLE_ROW;
+      return SAMPLE_ROWS[0];
     }
 
     return state.rows[state.currentIndex] || state.rows[0];
@@ -88,19 +94,25 @@
     const total = currentRowsCount();
 
     if (total === 0) {
-      el.previewCount.textContent = "Showing label 0 of 0";
+      el.previewCount.textContent = "No labels";
       el.prevLabel.disabled = true;
       el.nextLabel.disabled = true;
       return;
     }
 
-    el.previewCount.textContent = `Showing label ${state.currentIndex + 1} of ${total}`;
+    el.previewCount.textContent = `${state.currentIndex + 1} of ${total}`;
     el.prevLabel.disabled = total <= 1;
     el.nextLabel.disabled = total <= 1;
   }
 
-  function updateDimensionsText(dimensions) {
-    el.labelDimensions.textContent = `Label: ${dimensions.widthMm} × ${dimensions.heightMm} mm`;
+  function updateDimensionsText(dimensions, layout, sheetSize) {
+    const size = `${dimensions.widthMm} × ${dimensions.heightMm} mm`;
+    if (layout.error) {
+      el.labelDimensions.textContent = size;
+      return;
+    }
+    const sheets = Math.ceil(currentRowsCount() / layout.perPage);
+    el.labelDimensions.textContent = `${size}. ${layout.perPage} fit on one ${sheetSize} sheet, so this prints on ${sheets} ${sheets === 1 ? "sheet" : "sheets"}.`;
   }
 
   function updateCustomSizeVisibility() {
@@ -109,8 +121,8 @@
   }
 
   function fitLabelInViewport(label) {
-    const viewportWidth = el.previewViewport.clientWidth - 32;
-    const viewportHeight = el.previewViewport.clientHeight - 32;
+    const viewportWidth = el.previewViewport.clientWidth * 0.82;
+    const viewportHeight = el.previewViewport.clientHeight * 0.82;
     const labelWidth = label.offsetWidth;
     const labelHeight = label.offsetHeight;
 
@@ -128,7 +140,7 @@
       viewportWidth / labelWidth,
       viewportHeight / labelHeight,
     );
-    const scale = Math.min(4.5, fitScale);
+    const scale = Math.min(8, fitScale);
     el.previewCanvas.style.transform = `scale(${scale})`;
   }
 
@@ -140,9 +152,8 @@
       options.customHeightMm,
     );
 
-    updateDimensionsText(dimensions);
-
     const layoutCheck = LabelGen.Sheet.calculateGrid(dimensions, options);
+    updateDimensionsText(dimensions, layoutCheck, options.sheetSize);
     if (layoutCheck.error) {
       setRuntimeWarning(layoutCheck.error);
     } else {
@@ -161,8 +172,9 @@
   async function handleAssetFileChange() {
     const file = el.assetFile.files && el.assetFile.files[0];
     if (!file) {
-      state.rows = [];
+      state.rows = SAMPLE_ROWS;
       state.warnings = [];
+      el.sourceNote.hidden = false;
       state.currentIndex = 0;
       updateNavUi();
       setRuntimeWarning("");
@@ -170,6 +182,7 @@
       return;
     }
 
+    el.sourceNote.hidden = true;
     try {
       const result = await LabelGen.Data.parseAssetFile(file);
       state.rows = result.rows;
