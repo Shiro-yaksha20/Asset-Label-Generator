@@ -86,6 +86,7 @@ a {
   flex: 1;
   min-height: 0;
   display: grid;
+  grid-template: 100% / 100%; /* or a full page pushes itself out of the middle */
   place-items: center;
   overflow: hidden;
   border-radius: 10px;
@@ -300,7 +301,19 @@ button.primary:disabled {
   justify-content: space-between;
   align-items: center;
   min-height: 0;
+  gap: 3%;
   overflow: hidden;
+}
+
+.label-main.tall {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6%;
+}
+
+.label-main.tall .label-main-text {
+  width: 100%;
+  text-align: center;
 }
 
 .label-main-text {

@@ -37,73 +37,47 @@
     return `${toPxByHeight(heightMm, 3)}px`;
   }
 
+  // Text sizes follow the height, but a narrow label has no room for them.
+  function getTextUnitMm(dimensions) {
+    return Math.min(dimensions.heightMm, dimensions.widthMm * 0.62);
+  }
+
+  function isTall(dimensions) {
+    return dimensions.widthMm < dimensions.heightMm * 1.2;
+  }
+
+  // Returns false when the text is cut off even at the smallest size.
   function fitTextToWidth(
     element,
     maxWidthPx,
     initialFontSizePx,
     minFontSizePx,
   ) {
-    element.style.fontSize = initialFontSizePx + "px";
-    while (
-      element.scrollWidth > maxWidthPx &&
-      parseFloat(element.style.fontSize) > minFontSizePx
-    ) {
-      element.style.fontSize = parseFloat(element.style.fontSize) - 0.5 + "px";
+    let size = initialFontSizePx;
+    element.style.fontSize = `${size}px`;
+    while (element.scrollWidth > maxWidthPx && size > minFontSizePx) {
+      size = Math.max(minFontSizePx, Math.min(size - 0.25, size * (maxWidthPx / element.scrollWidth)));
+      element.style.fontSize = `${size}px`;
     }
+    return element.scrollWidth <= maxWidthPx;
   }
 
+  // The label has to be in the page, or nothing can be measured. Returns true if all the text fits.
   function applyAutoShrink(label, dimensions) {
-    const heightMm = dimensions.heightMm;
-
-    const company = label.querySelector(".label-company");
-    if (company) {
-      fitTextToWidth(
-        company,
-        company.clientWidth,
-        toPxByHeight(heightMm, 8),
-        toPxByHeight(heightMm, 3),
+    const unit = getTextUnitMm(dimensions);
+    return [
+      [".label-company", 8, 3],
+      [".label-asset-id", 20, 5],
+      [".label-serial", 9, 4],
+      [".label-details", 7, 3],
+      [".label-footer", 6, 3],
+    ].reduce((fits, [selector, start, smallest]) => {
+      const element = label.querySelector(selector);
+      return (
+        (!element ||
+          fitTextToWidth(element, element.clientWidth, toPxByHeight(unit, start), toPxByHeight(unit, smallest))) && fits
       );
-    }
-
-    const assetId = label.querySelector(".label-asset-id");
-    if (assetId) {
-      fitTextToWidth(
-        assetId,
-        assetId.clientWidth,
-        toPxByHeight(heightMm, 20),
-        toPxByHeight(heightMm, 7),
-      );
-    }
-
-    const serial = label.querySelector(".label-serial");
-    if (serial) {
-      fitTextToWidth(
-        serial,
-        serial.clientWidth,
-        toPxByHeight(heightMm, 9),
-        toPxByHeight(heightMm, 4),
-      );
-    }
-
-    const details = label.querySelector(".label-details");
-    if (details) {
-      fitTextToWidth(
-        details,
-        details.clientWidth,
-        toPxByHeight(heightMm, 7),
-        toPxByHeight(heightMm, 4),
-      );
-    }
-
-    const footer = label.querySelector(".label-footer");
-    if (footer) {
-      fitTextToWidth(
-        footer,
-        footer.clientWidth,
-        toPxByHeight(heightMm, 6),
-        toPxByHeight(heightMm, 3),
-      );
-    }
+    }, true);
   }
 
   function buildDetailsText(row) {
@@ -122,7 +96,7 @@
     return parts.join(" | ");
   }
 
-  function createHeader(row, options, heightMm) {
+  async function createHeader(row, options, heightMm) {
     const header = document.createElement("div");
     header.className = "label-header";
     header.style.height = `${toPxByHeight(heightMm, options.logoDataUrl ? 22 : 12)}px`;
@@ -140,6 +114,8 @@
     logo.className = "label-logo";
     logo.src = options.logoDataUrl;
     logo.alt = "Company logo";
+
+    await logo.decode().catch(() => {}); // its width decides how much room the name gets
 
     const logoMaxHeightPx = toPxByHeight(heightMm, 18);
 
@@ -163,14 +139,15 @@
       return header;
     }
 
-    logo.style.width = "100%";
+    // Sized here and not with object-fit, which the export ignores.
+    logo.style.margin = "0 auto";
+    logo.style.maxWidth = "100%";
     logo.style.maxHeight = `${logoMaxHeightPx}px`;
-    logo.style.objectFit = "contain";
     header.appendChild(logo);
     return header;
   }
 
-  async function createMainBody(row, options, heightMm) {
+  async function createMainBody(row, options, heightMm, dimensions) {
     const main = document.createElement("div");
     main.className = "label-main";
 
@@ -191,7 +168,10 @@
 
     const qrWrap = document.createElement("div");
     qrWrap.className = "label-qr";
-    const qrSizePx = toPxByHeight(heightMm, 38);
+    const qrSizePx = isTall(dimensions)
+      ? mmToPx(Math.min(dimensions.widthMm * 0.62, dimensions.heightMm * 0.42))
+      : toPxByHeight(dimensions.heightMm, 38);
+    main.classList.toggle("tall", isTall(dimensions));
     qrWrap.style.width = `${qrSizePx}px`;
     qrWrap.style.height = `${qrSizePx}px`;
 
@@ -259,14 +239,15 @@
     label.style.width = `${dimensions.widthMm}mm`;
     label.style.height = `${dimensions.heightMm}mm`;
 
-    const paddingPx = toPxByHeight(dimensions.heightMm, 4);
+    const unit = getTextUnitMm(dimensions);
+    const paddingPx = toPxByHeight(unit, 4);
     label.style.padding = `${paddingPx}px`;
-    label.style.gap = createSectionGap(dimensions.heightMm);
+    label.style.gap = createSectionGap(unit);
 
-    const header = createHeader(safeRow, options, dimensions.heightMm);
-    const main = await createMainBody(safeRow, options, dimensions.heightMm);
-    const details = createDetailsRow(safeRow, options, dimensions.heightMm);
-    const footer = createFooter(options, dimensions.heightMm);
+    const header = await createHeader(safeRow, options, unit);
+    const main = await createMainBody(safeRow, options, unit, dimensions);
+    const details = createDetailsRow(safeRow, options, unit);
+    const footer = createFooter(options, unit);
 
     if (options.logoDataUrl || (options.showCompanyName && options.companyName)) {
       label.appendChild(header);

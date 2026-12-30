@@ -34,13 +34,19 @@
     container.style.width = `${safeSize}px`;
     container.style.height = `${safeSize}px`;
 
-    // Drawn larger than shown, so the code stays sharp when printed.
-    new QRCode(container, {
-      text: url,
-      width: safeSize * 8,
-      height: safeSize * 8,
-      correctLevel: QRCode.CorrectLevel.M,
-    });
+    // Other letters are written the way browsers write them in links. The library would put a hidden character first.
+    const text = url.replace(/[^\x00-\x7f]+/g, encodeURIComponent);
+    try {
+      // Drawn larger than shown, so the code stays sharp when printed.
+      new QRCode(container, {
+        text,
+        width: safeSize * 8,
+        height: safeSize * 8,
+        correctLevel: QRCode.CorrectLevel.M,
+      });
+    } catch {
+      throw new Error("The QR code link is too long. Please use a shorter one.");
+    }
     container.querySelector("img")?.setAttribute("alt", `QR code for ${url}`);
 
     return container;

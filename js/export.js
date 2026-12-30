@@ -1,16 +1,10 @@
 (function initExportModule(global) {
   const LabelGen = global.LabelGen || (global.LabelGen = {});
 
-  function getDateStamp() {
-    return new Date().toISOString().slice(0, 10);
-  }
-
-  async function elementToCanvas(element, scale) {
-    return html2canvas(element, {
-      scale,
-      backgroundColor: "#ffffff",
-      useCORS: true,
-    });
+  // The date where the user is, not in London.
+  function getDateStamp(date = new Date()) {
+    const two = (number) => String(number).padStart(2, "0");
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   }
 
   function downloadBlob(blob, fileName) {
@@ -21,139 +15,140 @@
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // a slow browser may still be reading it
   }
 
   function canvasToBlob(canvas) {
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => {
-        if (blob) {
-          resolve(blob);
-          return;
-        }
-
-        const dataUrl = canvas.toDataURL("image/png");
-        const binary = atob(dataUrl.split(",")[1]);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-
-        resolve(new Blob([bytes], { type: "image/png" }));
-      }, "image/png");
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("This browser could not make the picture. Try fewer labels or smaller paper."))),
+        "image/png",
+      );
     });
   }
 
-  async function exportPdf(rows, options, setWarning) {
-    if (!rows.length) {
-      setWarning("No asset rows available for export.");
-      return;
+  function crc32(bytes) {
+    let crc = -1;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit += 1) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
     }
+    return ~crc >>> 0;
+  }
 
-    const labelDimensions = LabelGen.Label.getLabelDimensions(
+  // A PNG without a transparency layer. jsPDF puts it in the file as it is; the browser's own PNG
+  // always has that layer, and jsPDF then needs several seconds per sheet to take it out.
+  async function toOpaquePng(canvas) {
+    const { width, height } = canvas;
+    const rgba = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+    const lines = new Uint8Array((width * 3 + 1) * height); // each line starts with a 0: no filter
+    for (let y = 0, from = 0, to = 0; y < height; y += 1) {
+      to += 1;
+      for (let x = 0; x < width; x += 1, from += 4) {
+        lines[to++] = rgba[from];
+        lines[to++] = rgba[from + 1];
+        lines[to++] = rgba[from + 2];
+      }
+    }
+    const packed = new Uint8Array(
+      await new Response(new Blob([lines]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer(),
+    );
+    const chunk = (name, data) => {
+      const out = new Uint8Array(data.length + 12);
+      out.set([...name].map((letter) => letter.charCodeAt(0)), 4);
+      out.set(data, 8);
+      const view = new DataView(out.buffer);
+      view.setUint32(0, data.length);
+      view.setUint32(data.length + 8, crc32(out.subarray(4, data.length + 8)));
+      return out;
+    };
+    const head = new Uint8Array(13);
+    new DataView(head.buffer).setUint32(0, width);
+    new DataView(head.buffer).setUint32(4, height);
+    head.set([8, 2], 8); // 8 bits each of red, green and blue
+    const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", packed), chunk("IEND", new Uint8Array(0))];
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  }
+
+  // Goes through the sheets one at a time, so a long list does not fill up the memory.
+  async function drawSheets(rows, options, scaleFor, onProgress, useSheet) {
+    if (!rows.length) {
+      throw new Error("There are no labels to export.");
+    }
+    const dimensions = LabelGen.Label.getLabelDimensions(
       options.labelSize,
       options.customWidthMm,
       options.customHeightMm,
     );
-
-    const layout = LabelGen.Sheet.calculateGrid(labelDimensions, options);
+    const layout = LabelGen.Sheet.calculateGrid(dimensions, options);
     if (layout.error) {
-      setWarning(layout.error);
-      return;
+      throw new Error(layout.error);
     }
-
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({
-      unit: "mm",
-      format: options.sheetSize === "A4" ? "a4" : "a3",
-      orientation: "portrait",
-    });
-
-    const renderSurface = document.createElement("div");
-    renderSurface.className = "sheet-render-surface";
-    document.body.appendChild(renderSurface);
-
-    try {
-      for (let index = 0; index < rows.length; index += 1) {
-        if (index > 0 && index % layout.perPage === 0) {
-          pdf.addPage();
-        }
-
-        const label = await LabelGen.Label.renderLabel(rows[index], options);
-        renderSurface.appendChild(label);
-        LabelGen.Label.applyAutoShrink(label, labelDimensions);
-
-        // About 600 dpi for labels, about 300 dpi for full pages.
-        const canvas = await elementToCanvas(label, layout.fullPage ? 3 : 6);
-        const imageData = canvas.toDataURL("image/png");
-        const indexInPage = index % layout.perPage;
-        const position = LabelGen.Sheet.getLabelPosition(
-          indexInPage,
-          layout,
-          labelDimensions,
-        );
-
-        pdf.addImage(
-          imageData,
-          "PNG",
-          position.xMm,
-          position.yMm,
-          labelDimensions.widthMm,
-          labelDimensions.heightMm,
-          undefined,
-          "FAST",
-        );
-
-        label.remove();
-      }
-
-      pdf.save(`asset-labels-${getDateStamp()}.pdf`);
-      setWarning("");
-    } finally {
-      renderSurface.remove();
+    const sheets = LabelGen.Sheet.planSheets(rows.length, layout, options.skipPlaces);
+    const tooLong = [];
+    for (let index = 0; index < sheets.length; index += 1) {
+      onProgress(index + 1, sheets.length);
+      const drawn = await LabelGen.Sheet.renderStrips(rows, sheets[index], options, layout, dimensions, scaleFor(layout));
+      tooLong.push(...drawn.tooLong);
+      await useSheet(drawn.strips, index, layout, sheets.length);
     }
+    return tooLong;
   }
 
-  async function exportPng(rows, options, setWarning) {
-    if (!rows.length) {
-      setWarning("No asset rows available for export.");
-      return;
-    }
-
-    const built = await LabelGen.Sheet.buildSheetPages(rows, options);
-    if (built.error) {
-      setWarning(built.error);
-      return;
-    }
-
-    const { pages } = built;
-
-    try {
-      if (pages.length === 1) {
-        const singleCanvas = await elementToCanvas(pages[0], 3);
-        const singleBlob = await canvasToBlob(singleCanvas);
-        downloadBlob(singleBlob, "asset-labels-sheet-1.png");
-        setWarning("");
-        return;
+  async function exportPdf(rows, options, onProgress = () => {}) {
+    const pdf = new global.jspdf.jsPDF({
+      unit: "mm",
+      format: options.sheetSize === "A3" ? "a3" : "a4",
+      orientation: "portrait",
+    });
+    // About 600 dpi for labels, about 300 dpi for full pages.
+    const tooLong = await drawSheets(rows, options, (layout) => (layout.fullPage ? 3 : 6), onProgress, async (strips, index) => {
+      if (index > 0) {
+        pdf.addPage();
       }
-
-      const zip = new JSZip();
-      for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
-        const canvas = await elementToCanvas(pages[pageIndex], 3);
-        const blob = await canvasToBlob(canvas);
-        zip.file(`asset-labels-sheet-${pageIndex + 1}.png`, blob);
+      for (const { canvas, topMm, widthMm, heightMm } of strips) {
+        const picture = global.CompressionStream ? await toOpaquePng(canvas) : canvas.toDataURL("image/png");
+        pdf.addImage(picture, "PNG", 0, topMm, widthMm, heightMm, undefined, "FAST");
       }
+    });
+    downloadBlob(pdf.output("blob"), `asset-labels-${getDateStamp()}.pdf`);
+    return tooLong;
+  }
 
-      const zipBlob = await zip.generateAsync({ type: "blob" });
-      downloadBlob(zipBlob, `asset-labels-${getDateStamp()}.zip`);
-      setWarning("");
-    } finally {
-      LabelGen.Sheet.cleanupRenderedPages(pages);
+  async function exportPng(rows, options, onProgress = () => {}) {
+    const scale = 3;
+    const zip = new JSZip();
+    let only = null;
+    const tooLong = await drawSheets(rows, options, () => scale, onProgress, async (strips, index, layout, total) => {
+      const px = (mm) => Math.round(LabelGen.Label.mmToPx(mm) * scale);
+      const sheet = document.createElement("canvas");
+      sheet.width = px(layout.sheetDimensions.widthMm);
+      sheet.height = px(layout.sheetDimensions.heightMm);
+      const pen = sheet.getContext("2d");
+      pen.fillStyle = "#ffffff";
+      pen.fillRect(0, 0, sheet.width, sheet.height);
+      strips.forEach(({ canvas, topMm }) => pen.drawImage(canvas, 0, px(topMm)));
+      const blob = await canvasToBlob(sheet);
+      if (total === 1) {
+        only = blob;
+      } else {
+        zip.file(`asset-labels-sheet-${String(index + 1).padStart(String(total).length, "0")}.png`, blob);
+      }
+    });
+    if (only) {
+      downloadBlob(only, `asset-labels-${getDateStamp()}.png`);
+    } else {
+      downloadBlob(await zip.generateAsync({ type: "blob" }), `asset-labels-${getDateStamp()}.zip`);
     }
+    return tooLong;
   }
 
   LabelGen.Export = {
     exportPdf,
     exportPng,
+    getDateStamp,
+    toOpaquePng,
   };
 })(window);
